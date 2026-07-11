@@ -1,6 +1,7 @@
 import { Routes, Route, Link, NavLink } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { supabase } from './lib/supabaseClient';
+import { clearAdminSession, loadAdminSession, saveAdminSession } from './lib/adminAuth';
 
 import Home from './pages/Home';
 import About from './pages/About';
@@ -67,13 +68,32 @@ function Footer() {
 }
 
 function App() {
-  const [session, setSession] = useState(null);
+  const [session, setSession] = useState(() => loadAdminSession());
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
+    const storedSession = loadAdminSession();
+    if (storedSession) {
+      setSession(storedSession);
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) {
+        setSession(data.session);
+        saveAdminSession(data.session);
+      } else if (!storedSession) {
+        clearAdminSession();
+      }
     });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession || loadAdminSession());
+      if (nextSession) {
+        saveAdminSession(nextSession);
+      } else {
+        clearAdminSession();
+      }
+    });
+
     return () => listener.subscription.unsubscribe();
   }, []);
 
@@ -91,7 +111,7 @@ function App() {
           <Route
             path="/admin"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute session={session}>
                 <AdminDashboard session={session} />
               </ProtectedRoute>
             }
